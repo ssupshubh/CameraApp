@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Hotspot buttons overlaid on the physical camera buttons.
-/// In debug mode: visible red circles. In production: invisible but tappable.
-/// All positions read from LayoutConfig for easy calibration.
+/// Reduced button set: Shutter, ISO, Shutter Speed, Info, D-Pad, Aperture.
+/// All positions read from LayoutConfig.
 struct HotspotOverlay: View {
 
     let geo: GeometryProxy
@@ -15,74 +15,60 @@ struct HotspotOverlay: View {
         let h = geo.size.height
 
         ZStack {
-            // ── TOP ROW ──
-
-            hotspot("Shutter", x: L.shutterX, y: L.shutterY, size: L.sizeLarge, w: w, h: h) {
+            // ── SHUTTER (top-left, red button) ──
+            hotspot("Shutter", x: L.shutterX, y: L.shutterY,
+                    size: L.sizeLarge, w: w, h: h, color: .red) {
                 state.triggerShutter()
             }
 
-            hotspot("AE-L", x: L.aelX, y: L.aelY, size: L.sizeMedium, w: w, h: h) {
-                state.toggleAELock()
+            // ── ISO (top-right) ──
+            hotspot("ISO", x: L.isoX, y: L.isoY,
+                    size: L.sizeMedium, w: w, h: h) {
+                state.activate(.iso)
             }
 
-            // ── LEFT COLUMN ──
+            // ── SHUTTER SPEED (top-right, beside ISO) ──
+            hotspot("Spd", x: L.shutterSpeedX, y: L.shutterSpeedY,
+                    size: L.sizeMedium, w: w, h: h) {
+                state.activate(.shutterSpeed)
+            }
 
-            hotspot("MENU", x: L.menuX, y: L.menuY, size: L.sizeMedium, w: w, h: h) {
+            // ── INFO "i" (below LCD) ──
+            hotspot("ℹ︎", x: L.infoX, y: L.infoY,
+                    size: L.sizeMedium, w: w, h: h) {
                 state.toggleInfo()
             }
 
-            hotspot("WB", x: L.wbX, y: L.wbY, size: L.sizeSmall, w: w, h: h) {
-                state.cycleAperture()
-            }
-
-            hotspot("QUAL", x: L.qualX, y: L.qualY, size: L.sizeSmall, w: w, h: h) {
-                state.cycleShutterSpeed()
-            }
-
-            hotspot("ISO", x: L.isoX, y: L.isoY, size: L.sizeSmall, w: w, h: h) {
-                state.cycleISO()
-            }
-
-            hotspot("+", x: L.zoomInX, y: L.zoomInY, size: L.sizeSmall, w: w, h: h) {
-                state.cycleShutterSpeed()
-            }
-
-            hotspot("−", x: L.zoomOutX, y: L.zoomOutY, size: L.sizeSmall, w: w, h: h) {
-                state.cycleAperture()
-            }
-
-            // ── RIGHT COLUMN ──
-
-            hotspot("Info", x: L.infoX, y: L.infoY, size: L.sizeSmall, w: w, h: h) {
-                state.toggleInfo()
+            // ── APERTURE (bottom-left) ──
+            hotspot("f/", x: L.apertureX, y: L.apertureY,
+                    size: L.sizeMedium, w: w, h: h) {
+                state.activate(.aperture)
             }
 
             // ── D-PAD ──
-
-            hotspot("▲", x: L.dpadUpX, y: L.dpadUpY, size: L.sizeSmall, w: w, h: h) {
+            hotspot("▲", x: L.dpadUpX, y: L.dpadUpY,
+                    size: L.sizeSmall, w: w, h: h) {
                 state.moveFocus(dx: 0, dy: -L.focusStep)
             }
 
-            hotspot("▶", x: L.dpadRightX, y: L.dpadRightY, size: L.sizeSmall, w: w, h: h) {
+            hotspot("▶", x: L.dpadRightX, y: L.dpadRightY,
+                    size: L.sizeSmall, w: w, h: h) {
                 state.moveFocus(dx: L.focusStep, dy: 0)
             }
 
-            hotspot("▼", x: L.dpadDownX, y: L.dpadDownY, size: L.sizeSmall, w: w, h: h) {
+            hotspot("▼", x: L.dpadDownX, y: L.dpadDownY,
+                    size: L.sizeSmall, w: w, h: h) {
                 state.moveFocus(dx: 0, dy: L.focusStep)
             }
 
-            hotspot("◀", x: L.dpadLeftX, y: L.dpadLeftY, size: L.sizeSmall, w: w, h: h) {
+            hotspot("◀", x: L.dpadLeftX, y: L.dpadLeftY,
+                    size: L.sizeSmall, w: w, h: h) {
                 state.moveFocus(dx: -L.focusStep, dy: 0)
             }
 
-            hotspot("OK", x: L.dpadOkX, y: L.dpadOkY, size: L.sizeSmall, w: w, h: h) {
+            hotspot("OK", x: L.dpadOkX, y: L.dpadOkY,
+                    size: L.sizeSmall, w: w, h: h) {
                 state.resetFocus()
-            }
-
-            // ── BOTTOM RIGHT ──
-
-            hotspot("Lv", x: L.lvX, y: L.lvY, size: L.sizeSmall, w: w, h: h) {
-                state.triggerShutter()
             }
         }
     }
@@ -92,11 +78,10 @@ struct HotspotOverlay: View {
     @ViewBuilder
     private func hotspot(
         _ label: String,
-        x: CGFloat,
-        y: CGFloat,
+        x: CGFloat, y: CGFloat,
         size: CGFloat,
-        w: CGFloat,
-        h: CGFloat,
+        w: CGFloat, h: CGFloat,
+        color: Color = .blue,
         action: @escaping () -> Void
     ) -> some View {
         let diameter = w * size
@@ -105,23 +90,20 @@ struct HotspotOverlay: View {
             Circle()
                 .fill(
                     LayoutConfig.debugMode
-                        ? Color.red.opacity(0.5)
+                        ? color.opacity(0.5)
                         : Color.white.opacity(0.01)
                 )
                 .frame(width: diameter, height: diameter)
 
-            // Debug label
             if LayoutConfig.debugMode {
                 Text(label)
-                    .font(.system(size: max(8, diameter * 0.3), weight: .bold, design: .monospaced))
+                    .font(.system(size: max(7, diameter * 0.3), weight: .bold, design: .monospaced))
                     .foregroundStyle(.white)
-                    .minimumScaleFactor(0.5)
+                    .minimumScaleFactor(0.4)
                     .lineLimit(1)
             }
         }
         .position(x: w * x, y: h * y)
-        .onTapGesture {
-            action()
-        }
+        .onTapGesture { action() }
     }
 }

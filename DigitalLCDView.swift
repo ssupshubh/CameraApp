@@ -31,11 +31,17 @@ struct DigitalLCDView: View {
                     .transition(.opacity)
             }
 
-            // HUD bars
+            // HUD bars + Exposure Meter
             VStack(spacing: 0) {
-                topHUD
+                topHUD(width: lcdW)
+
+                // Exposure guide scope — below battery/lens HUD
+                ExposureMeterView()
+                    .frame(width: lcdW * 0.7, height: 25)
+                    .padding(.top, 2)
+
                 Spacer()
-                bottomHUD
+                bottomHUD(width: lcdW)
             }
             .frame(width: lcdW, height: lcdH)
 
@@ -47,7 +53,6 @@ struct DigitalLCDView: View {
         .clipped()
         .cornerRadius(4)
         .overlay(
-            // Debug red border
             LayoutConfig.debugMode
                 ? RoundedRectangle(cornerRadius: 4)
                     .stroke(Color.red, lineWidth: 2)
@@ -61,38 +66,29 @@ struct DigitalLCDView: View {
 
     // MARK: - Top HUD
 
-    private var topHUD: some View {
-        HStack(spacing: 8) {
+    private func topHUD(width: CGFloat) -> some View {
+        HStack(spacing: 6) {
+            // Battery
             HStack(spacing: 3) {
                 Image(systemName: batteryIcon)
-                    .font(.system(size: 11))
+                    .font(.system(size: 10))
                 Text("\(Int(state.batteryLevel * 100))%")
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
             }
             .foregroundStyle(state.batteryLevel > 0.2 ? .green : .red)
 
             Spacer()
 
             Text("P")
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
                 .foregroundStyle(.green)
 
             Text("\(state.selectedLens)mm")
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .font(.system(size: 9, weight: .medium, design: .monospaced))
                 .foregroundStyle(.white.opacity(0.8))
-
-            if state.aeLocked {
-                Text("AE-L")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundStyle(.yellow)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1)
-                    .background(Color.yellow.opacity(0.2))
-                    .cornerRadius(2)
-            }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
         .background(
             LinearGradient(
                 colors: [.black.opacity(0.7), .clear],
@@ -104,16 +100,19 @@ struct DigitalLCDView: View {
 
     // MARK: - Bottom HUD
 
-    private var bottomHUD: some View {
+    private func bottomHUD(width: CGFloat) -> some View {
         HStack(spacing: 0) {
-            hudValue(state.shutterSpeed, color: .green)
+            hudValue(state.shutterSpeed, color: .green,
+                     active: state.activeSetting == .shutterSpeed)
             Spacer()
-            hudValue(state.aperture, color: .green)
+            hudValue(state.aperture, color: .green,
+                     active: state.activeSetting == .aperture)
             Spacer()
-            hudValue("ISO \(state.iso)", color: .amber)
+            hudValue("ISO \(state.iso)", color: .amber,
+                     active: state.activeSetting == .iso)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
         .background(
             LinearGradient(
                 colors: [.clear, .black.opacity(0.7)],
@@ -123,10 +122,12 @@ struct DigitalLCDView: View {
         )
     }
 
-    private func hudValue(_ text: String, color: Color) -> some View {
+    private func hudValue(_ text: String, color: Color, active: Bool) -> some View {
         Text(text)
-            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-            .foregroundStyle(color)
+            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+            .foregroundStyle(active ? .yellow : color)
+            .scaleEffect(active ? 1.15 : 1.0)
+            .animation(.easeInOut(duration: 0.2), value: active)
     }
 
     private var batteryIcon: String {

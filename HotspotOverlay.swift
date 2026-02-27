@@ -68,7 +68,7 @@ struct HotspotOverlay: View {
 
             hotspot("OK", x: L.dpadOkX, y: L.dpadOkY,
                     size: L.sizeSmall, w: w, h: h) {
-                state.resetFocus()
+                state.lockFocus()
             }
         }
     }

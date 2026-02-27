@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// DSLR-style exposure guide scope showing how optimal the current settings are.
-/// Center (0) = optimal exposure (green). ±1–2 = yellow. ±3 = red.
+/// DSLR-style exposure guide scope.
+/// Uses the real camera's `exposureTargetOffset` when available,
+/// falls back to computed EV math when camera is not ready.
 ///
 /// Layout (top to bottom, no overlap):
 ///   1. Indicator triangle (pointing down)
@@ -10,17 +11,18 @@ struct ExposureMeterView: View {
 
     @Environment(CameraState.self) private var state
 
-    private let targetEV: Double = 12.0
     private let scaleRange: Double = 3.0
-
-    // Horizontal padding as fraction of width
     private let insetFraction: CGFloat = 0.12
 
+    // Poll the camera's exposure offset at ~10Hz
+    @State private var liveDeviation: Double = 0
+    let timer = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
+
     var body: some View {
-        let deviation = clampedDeviation
+        let deviation = min(max(liveDeviation, -scaleRange), scaleRange)
 
         VStack(spacing: 0) {
-            // Row 1: Indicator triangle — positioned horizontally by deviation
+            // Row 1: Indicator triangle
             GeometryReader { geo in
                 let usableW = geo.size.width * (1 - insetFraction * 2)
                 let padding = geo.size.width * insetFraction
@@ -43,13 +45,11 @@ struct ExposureMeterView: View {
                 let padding = w * insetFraction
 
                 ZStack {
-                    // Horizontal baseline
                     Rectangle()
                         .fill(Color.white.opacity(0.15))
                         .frame(width: usableW, height: 0.5)
                         .position(x: w / 2, y: 2)
 
-                    // Tick marks + labels
                     ForEach([-3, -2, -1, 0, 1, 2, 3], id: \.self) { stop in
                         let frac = CGFloat((Double(stop) + scaleRange) / (scaleRange * 2))
                         let xPos = padding + usableW * frac
@@ -73,31 +73,32 @@ struct ExposureMeterView: View {
             }
             .frame(height: 18)
         }
+        .onReceive(timer) { _ in
+            updateDeviation()
+        }
     }
 
-    // MARK: - EV Calculation
+    // MARK: - Exposure Reading
 
-    private var clampedDeviation: Double {
-        let currentEV = computeEV(
-            aperture: state.aperture,
-            shutterSpeed: state.shutterSpeed,
-            iso: state.iso
-        )
-        let deviation = currentEV - targetEV
-        return min(max(deviation, -scaleRange), scaleRange)
+    private func updateDeviation() {
+        if state.useLiveCamera,
+           state.cameraReady,
+           let offset = state.cameraManager.readExposureTargetOffset() {
+            // Live camera: real-time offset from camera metering
+            liveDeviation = Double(offset)
+        } else {
+            // Asset mode: compute EV deviation from current DSLR settings
+            liveDeviation = computedDeviation
+        }
     }
 
-    private func computeEV(aperture: String, shutterSpeed: String, iso: String) -> Double {
-        let f = parseAperture(aperture)
-        let t = parseShutterSpeed(shutterSpeed)
-        let isoVal = Double(iso) ?? 100
-        let ev100 = log2((f * f) / t)
-        return ev100 - log2(isoVal / 100)
-    }
-
-    private func parseAperture(_ str: String) -> Double {
-        let cleaned = str.replacingOccurrences(of: "f/", with: "")
-        return Double(cleaned) ?? 2.0
+    /// Fallback EV calculation when camera isn't available.
+    private var computedDeviation: Double {
+        let f = Double(state.aperture.replacingOccurrences(of: "f/", with: "")) ?? 2.0
+        let t = parseShutterSpeed(state.shutterSpeed)
+        let isoVal = Double(state.iso) ?? 100
+        let ev = log2((f * f) / t) - log2(isoVal / 100)
+        return ev - 12.0 // target EV 12
     }
 
     private func parseShutterSpeed(_ str: String) -> Double {
